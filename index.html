@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>画面ロック防止</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@700;800&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --off-bg: #0d0d0f;
+    --off-panel: #16161a;
+    --off-border: #2a2a32;
+    --on-glow: #f5c542;
+    --on-accent: #ffdd77;
+    --text-dim: #555566;
+    --text-mid: #8888aa;
+    --text-bright: #eeeeff;
+  }
+
+  body {
+    font-family: 'DM Mono', monospace;
+    background: var(--off-bg);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    color: var(--text-mid);
+    transition: background 0.8s ease;
+  }
+
+  body.active {
+    background: #100e00;
+  }
+
+  /* ambient glow layer */
+  .ambient {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 1s ease;
+    background: radial-gradient(ellipse 60% 40% at 50% 60%, rgba(245,197,66,0.12) 0%, transparent 70%);
+  }
+  body.active .ambient { opacity: 1; }
+
+  .card {
+    position: relative;
+    width: 300px;
+    background: var(--off-panel);
+    border: 1px solid var(--off-border);
+    border-radius: 24px;
+    padding: 40px 32px 36px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+    transition: border-color 0.6s ease, box-shadow 0.6s ease;
+  }
+
+  body.active .card {
+    border-color: rgba(245,197,66,0.3);
+    box-shadow: 0 0 60px rgba(245,197,66,0.08), 0 0 20px rgba(245,197,66,0.05);
+  }
+
+  /* header */
+  .header { text-align: center; }
+  .title {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 1.1rem;
+    letter-spacing: 0.08em;
+    color: var(--text-bright);
+    text-transform: uppercase;
+  }
+  .subtitle {
+    font-size: 0.68rem;
+    letter-spacing: 0.12em;
+    color: var(--text-dim);
+    margin-top: 4px;
+    text-transform: uppercase;
+  }
+
+  /* big switch button */
+  .switch-btn {
+    position: relative;
+    width: 140px;
+    height: 140px;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    outline: none;
+    background: #1a1a20;
+    box-shadow:
+      6px 6px 14px rgba(0,0,0,0.6),
+      -3px -3px 10px rgba(255,255,255,0.03),
+      inset 0 2px 4px rgba(0,0,0,0.5);
+    transition: transform 0.15s ease, box-shadow 0.4s ease, background 0.5s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .switch-btn:active { transform: scale(0.94); }
+
+  body.active .switch-btn {
+    background: #1e1a00;
+    box-shadow:
+      6px 6px 14px rgba(0,0,0,0.7),
+      -3px -3px 10px rgba(255,255,255,0.02),
+      inset 0 2px 4px rgba(0,0,0,0.5),
+      0 0 30px rgba(245,197,66,0.25),
+      0 0 60px rgba(245,197,66,0.10);
+  }
+
+  /* ring around button */
+  .ring {
+    position: absolute;
+    inset: -8px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    transition: border-color 0.6s ease, box-shadow 0.6s ease;
+  }
+  body.active .ring {
+    border-color: rgba(245,197,66,0.4);
+    box-shadow: 0 0 12px rgba(245,197,66,0.2);
+    animation: spin-ring 8s linear infinite;
+  }
+  @keyframes spin-ring {
+    to { transform: rotate(360deg); }
+  }
+
+  /* power icon */
+  .power-icon {
+    width: 52px;
+    height: 52px;
+    position: relative;
+    z-index: 1;
+  }
+  .power-icon circle {
+    fill: none;
+    stroke: var(--text-dim);
+    stroke-width: 5;
+    stroke-dasharray: 200;
+    stroke-dashoffset: 50;
+    stroke-linecap: round;
+    transition: stroke 0.5s ease;
+  }
+  .power-icon line {
+    stroke: var(--text-dim);
+    stroke-width: 5;
+    stroke-linecap: round;
+    transition: stroke 0.5s ease;
+  }
+  body.active .power-icon circle,
+  body.active .power-icon line {
+    stroke: var(--on-glow);
+    filter: drop-shadow(0 0 4px rgba(245,197,66,0.7));
+  }
+
+  /* status */
+  .status-area { text-align: center; }
+
+  .status-label {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 1.4rem;
+    letter-spacing: 0.15em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    transition: color 0.5s ease;
+  }
+  body.active .status-label {
+    color: var(--on-accent);
+    text-shadow: 0 0 16px rgba(245,197,66,0.5);
+  }
+
+  .status-desc {
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    margin-top: 6px;
+    line-height: 1.6;
+    transition: color 0.5s ease;
+  }
+  body.active .status-desc { color: #887744; }
+
+  /* dot indicator row */
+  .dots {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--off-border);
+    transition: background 0.4s ease, box-shadow 0.4s ease;
+  }
+  body.active .dot {
+    background: var(--on-glow);
+    box-shadow: 0 0 6px var(--on-glow);
+    animation: pulse-dot 2s ease-in-out infinite;
+  }
+  body.active .dot:nth-child(2) { animation-delay: 0.3s; }
+  body.active .dot:nth-child(3) { animation-delay: 0.6s; }
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* error message */
+  .error-msg {
+    font-size: 0.65rem;
+    color: #cc4444;
+    text-align: center;
+    letter-spacing: 0.05em;
+    display: none;
+    line-height: 1.5;
+  }
+  .error-msg.visible { display: block; }
+
+  /* footer */
+  .footer {
+    font-size: 0.6rem;
+    color: var(--text-dim);
+    letter-spacing: 0.1em;
+    text-align: center;
+    opacity: 0.5;
+  }
+</style>
+</head>
+<body>
+  <div class="ambient"></div>
+
+  <div class="card">
+    <div class="header">
+      <div class="title">Screen Awake</div>
+      <div class="subtitle">バックライト固定</div>
+    </div>
+
+    <button class="switch-btn" id="mainBtn" aria-label="画面ロック防止 切替">
+      <div class="ring"></div>
+      <svg class="power-icon" viewBox="0 0 52 52" xmlns="http://www.w3.org/2000/svg">
+        <line x1="26" y1="6" x2="26" y2="22"/>
+        <circle cx="26" cy="28" r="16"/>
+      </svg>
+    </button>
+
+    <div class="status-area">
+      <div class="status-label" id="statusLabel">OFF</div>
+      <div class="status-desc" id="statusDesc">タップで画面を<br>消えないようにする</div>
+    </div>
+
+    <div class="dots">
+      <div class="dot"></div>
+      <div class="dot"></div>
+      <div class="dot"></div>
+    </div>
+
+    <div class="error-msg" id="errorMsg">
+      このブラウザは Wake Lock に<br>対応していません
+    </div>
+
+    <div class="footer">WAKE LOCK API</div>
+  </div>
+
+<script>
+  let wakeLock = null;
+  let isActive = false;
+
+  const btn = document.getElementById('mainBtn');
+  const statusLabel = document.getElementById('statusLabel');
+  const statusDesc = document.getElementById('statusDesc');
+  const errorMsg = document.getElementById('errorMsg');
+
+  async function enableWakeLock() {
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      isActive = true;
+      document.body.classList.add('active');
+      statusLabel.textContent = 'ON';
+      statusDesc.textContent = '画面が消えない\nように固定中';
+
+      wakeLock.addEventListener('release', () => {
+        if (isActive) disableWakeLock();
+      });
+    } catch (err) {
+      errorMsg.classList.add('visible');
+    }
+  }
+
+  function disableWakeLock() {
+    if (wakeLock) { wakeLock.release(); wakeLock = null; }
+    isActive = false;
+    document.body.classList.remove('active');
+    statusLabel.textContent = 'OFF';
+    statusDesc.textContent = 'タップで画面を\n消えないようにする';
+  }
+
+  btn.addEventListener('click', () => {
+    if (!('wakeLock' in navigator)) {
+      errorMsg.classList.add('visible');
+      return;
+    }
+    isActive ? disableWakeLock() : enableWakeLock();
+  });
+
+  // ページが非表示→表示に戻ったとき自動再取得
+  document.addEventListener('visibilitychange', async () => {
+    if (isActive && document.visibilityState === 'visible') {
+      await enableWakeLock();
+    }
+  });
+</script>
+</body>
+</html>
